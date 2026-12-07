@@ -1,0 +1,17 @@
+
+# Python virtual environment
+venv/
+.venv/
+
+# Python generated files
+__pycache__/
+*.pyc
+
+# Local database
+instance/*.db
+
+# Secret environment variables
+.env
+
+# VS Code workspace settings
+.vscode/
