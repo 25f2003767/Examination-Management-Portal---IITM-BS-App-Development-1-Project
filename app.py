@@ -2,7 +2,7 @@
 from flask import Flask, render_template, request, redirect, url_for, flash
 from extensions import db
 import models
-from models import User, Course
+from models import User, Course, Examination
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_login import LoginManager, login_user, login_required, current_user, logout_user
 app = Flask(__name__)
@@ -117,6 +117,70 @@ def logout():
     logout_user()
     flash("You have been logged out successfully!")
     return redirect(url_for("login"))
+
+@app.route("/admin/exams", methods=["GET", 'POST'])
+@login_required
+def manage_exams():
+    if current_user.role != "admin":
+        flash("You are not authorized to access this page!")
+        return redirect(url_for("login"))
+    courses = Course.query.filter_by(is_active=True).all()
+    if request.method == "POST":
+        exam_name = request.form["exam_name"].strip()
+        course_id = request.form["course_id"]
+        description = request.form["description"].strip()
+        duration = request.form["duration"]
+
+        if not exam_name or not course_id or not duration:
+            flash("Please fill in all required fields!")
+            return redirect(url_for("manage_exams"))
+        new_exam = Examination(exam_name=exam_name, course_id=int(course_id), description=description, duration=int(duration))
+        db.session.add(new_exam)
+        db.session.commit()
+
+        flash("Examination added successfully!")
+        return redirect(url_for("manage_exams"))
+    exams = Examination.query.order_by(Examination.exam_id).all()
+    return render_template("admin/exams.html", courses=courses, exams=exams)
+
+@app.route("/admin/exams/edit/<int:exam_id>", methods=["GET", "POST"])
+@login_required
+def edit_exam(exam_id):
+    if current_user.role != "admin":
+        flash("You are not authorized to access this page!")
+        return redirect(url_for("login"))
+    exam = Examination.query.get_or_404(exam_id)
+    courses = Course.query.all()
+    if request.method == "POST":
+        exam_name = request.form["exam_name"].strip()
+        course_id = request.form["course_id"]
+        description = request.form["description"].strip()
+        duration = request.form["duration"]
+        if not exam_name or not course_id or not duration:
+            flash("Please fill in all required fields!")
+            return redirect(url_for("edit_exam", exam_id=exam_id))
+        exam.exam_name = exam_name
+        exam.course_id = int(course_id)
+        exam.description = description
+        exam.duration = int(duration)
+
+        db.session.commit()
+        flash("Examation updated successfully!")
+        return redirect(url_for("manage_exams"))
+    return render_template("admin/edit_exam.html", exam=exam, courses=courses)
+
+@app.route("/admin/exams/deactivate/<int:exam_id>", methods=["POST"])
+@login_required
+def deactivate_exam(exam_id):
+    if current_user.role !="admin":
+        flash("You are not authorized to access this page!")
+        return redirect(url_for("login"))
+    exam = Examination.query.get_or_404(exam_id)
+    exam.is_active = False
+    db.session.commit()
+    flash("Examination deactivated successfully!")
+    return redirect(url_for("manage_exams"))
+
 if __name__ == "__main__":
     with app.app_context():
         db.create_all()

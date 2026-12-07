@@ -11,9 +11,19 @@ class User(UserMixin, db.Model):
 
     def get_id(self):
         return str(self.user_id)
+
 class Course(db.Model):
     course_id = db.Column(db.Integer, primary_key=True)
     course_code = db.Column(db.String(20), unique=True, nullable=False)
     course_name = db.Column(db.String(100), nullable=False)
     description = db.Column(db.Text)
     is_active = db.Column(db.Boolean, default=True)
+
+class Examination(db.Model):
+    exam_id = db.Column(db.Integer, primary_key=True)
+    exam_name = db.Column(db.String(100), nullable=False)
+    course_id = db.Column(db.Integer, db.ForeignKey("course.course_id"), nullable=False)
+    description = db.Column(db.Text)
+    duration = db.Column(db.Integer, nullable=False)
+    is_active = db.Column(db.Boolean, default=True)
+

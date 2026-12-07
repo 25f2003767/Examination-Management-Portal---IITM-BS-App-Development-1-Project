@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Edit Examination</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <h2>Edit Examination</h2>
+        <form method="POST">
+            <div class="mb-3">
+                <label class="form-label">Examination Name</label>
+                <input type="text" name="exam_name" class="form-control" value="{{ exam.exam_name }}" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Select Course</label>
+                <select name="course_id" class="form-select" required>
+                    {% for course in courses %}
+                        <option value="{{ course.course_id }}"
+                            {% if course.course_id == exam.course_id %}selected{% endif %}>
+                            {{ course.course_code }} - {{ course.course_name }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Description</label>
+                <textarea name="description" class="form-control">{{ exam.description or '' }}</textarea>
+            </div>
+            <div class="mb-3">
+                <label class="form-label">Duration (in minutes)</label>
+                <input type="number" name="duration" class="form-control" min="1" value="{{ exam.duration }}" required>
+            </div>
+            <button type="submit" class="btn btn-primary">
+                Update Examination
+            </button>
+            <a href="{{ url_for('manage_exams') }}" class="btn btn-secondary">Cancel</a>
+        </form>
+    </div>
+</body>
+</html>
