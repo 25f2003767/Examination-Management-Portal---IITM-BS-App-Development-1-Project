@@ -2,7 +2,7 @@
 from flask import Flask, render_template, request, redirect, url_for, flash
 from extensions import db
 import models
-from models import User, Course, Examination
+from models import User, Course, Examination, Examiner, ExaminerAssignment
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_login import LoginManager, login_user, login_required, current_user, logout_user
 app = Flask(__name__)
@@ -35,6 +35,32 @@ def login():
         flash("Invlaid username or password!")
     return render_template("login.html")
 
+@app.route("/examiner/register", methods=["GET", "POST"])
+def examiner_register():
+    if request.method == "POST":
+        username = request.form["username"].strip()
+        email = request.form["email"].strip()
+        password = request.form["password"]
+        full_name = request.form["full_name"].strip()
+        qualification = request.form["qualification"].strip()
+        experience = request.form["experience"]
+
+        existing_user = User.query.filter((User.username == username) | (User.email == email)).first()
+        if existing_user:
+            flash("Username or email already exists!")
+            return render_template("examiner_register.html")
+        new_user = User(username=username, email=email, password_hash = generate_password_hash(password), role="examiner", is_active=True)
+
+        db.session.add(new_user)
+        db.session.flush()
+
+        new_examiner = Examiner(user_id=new_user.user_id, full_name=full_name, qualification=qualification, experience=int(experience) if experience else None)
+        db.session.add(new_examiner)
+        db.session.commit()
+
+        flash("Registration successful! Wait for Admin approval.")
+        return redirect(url_for("login"))
+    return render_template("examiner_register.html")
 #ADMIN DASHBOARD
 @app.route("/admin/dashboard")
 @login_required
@@ -180,6 +206,95 @@ def deactivate_exam(exam_id):
     db.session.commit()
     flash("Examination deactivated successfully!")
     return redirect(url_for("manage_exams"))
+
+
+@app.route("/admin/examiners")
+@login_required
+def manage_examiners():
+    if current_user.role != "admin":
+        flash("You are not authorized to access this page!")
+        return redirect(url_for("login"))
+    examiners = Examiner.query.all()
+    return render_template("admin/examiners.html", examiners=examiners)
+
+@app.route("/admin/examiners/approve/<int:examiner_id>", methods=["POST"])
+@login_required
+def approve_examiner(examiner_id):
+    if current_user.role != "admin":
+        flash("You are not authorized to access this page!")
+        return redirect(url_for("login"))
+    examiner = Examiner.query.get_or_404(examiner_id)
+    examiner.is_approved=True
+    db.session.commit()
+    flash("Examiner approved successfully!")
+    return redirect(url_for("manage_examiners"))
+@app.route("/admin/examiners/reject/<int:examiner_id>", methods=["POST"])
+@login_required
+def reject_examiner(examiner_id):
+    if current_user.role != "admin":
+        flash("You are not authorizd to access this page!")
+        return redirect(url_for("login"))
+    examiner = Examiner.query.get_or_404(examiner_id)
+    examiner.is_rejected = True
+    examiner.is_approved = False
+    examiner.user.is_active = False
+    db.session.commit()
+    flash("Examiner rejected successfully!")
+    return redirect(url_for("manage_examiners"))
+@app.route("/admin/examiners/deactivate/<int:examiner_id>", methods=["POST"])
+@login_required
+def deactivate_examiner(examiner_id):
+    if current_user.role != "admin":
+        flash("You are not authorized to access this page!")
+        return redirect(url_for("login"))
+    examiner = Examiner.query.get_or_404(examiner_id)
+    if examiner.is_approved and not examiner.is_rejected:
+        examiner.user.is_active = False
+        db.session.commit()
+        flash("Examiner deactivated successfully!")
+    return redirect(url_for("manage_examiners"))
+@app.route("/admin/examiners/activate/<int:examiner_id>", methods=["POST"])
+@login_required
+def activate_examiner(examiner_id):
+    if current_user.role != "admin":
+        flash("You are not authorized to access this page!")
+        return redirect(url_for("login"))
+    examiner = Examiner.query.get_or_404(examiner_id)
+
+    if examiner.is_approved and not examiner.is_rejected:
+        examiner.user.is_active = True
+        db.session.commit()
+        flash("Examiner activated successfully!")
+    return redirect(url_for("manage_examiners"))
+
+
+@app.route("/admin/assign-examiners", methods=["GET", "POST"])
+@login_required
+def assign_examiners():
+    if current_user.role != "admin":
+        flash("You are not authorized to access this page!")
+        return redirect(url_for("login"))
+    examiners = Examiner.query.filter_by(is_approved=True, is_rejected=False).all()
+    exams = Examination.query.filter_by(is_active=True).all()
+    if request.method == "POST":
+        examiner_id = request.form["examiner_id"]
+        exam_id = request.form["exam_id"]
+        examiner = Examiner.query.get_or_404(int(examiner_id))
+        exam = Examination.query.get_or_404(int(exam_id))
+        if not examiner.user.is_active:
+            flash("This examiner account is deactivated!")
+            return redirect(url_for("assign_examiners"))
+        existing_assignment = ExaminerAssignment.query.filter_by(examiner_id=examiner.examiner_id, exam_id=exam.exam_id).first()
+        if existing_assignment:
+            flash("This examination is already assigned to this examiner!")
+        else:
+            assignment = ExaminerAssignment(examiner_id=examiner.examiner_id, exam_id=exam.exam_id)
+            db.session.add(assignment)
+            db.session.commit()
+            flash("Examination assigned successfully!")
+        return redirect(url_for("assign_examiners"))
+    assignments = ExaminerAssignment.query.all()
+    return render_template("admin/assign_examiners.html", examiners=examiners, exams=exams, assignments=assignments)
 
 if __name__ == "__main__":
     with app.app_context():
